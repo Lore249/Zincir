@@ -162,7 +162,7 @@ struct YanSutun: View {
                     .keyboardShortcut("n")
                     AyarMenusu(animsatici: animsatici)
                 }
-                DurumSatiri(animsatici: animsatici)
+                DurumSatiri(depo: depo, animsatici: animsatici)
             }
             .padding(20)
         }
@@ -510,7 +510,7 @@ struct AliskanlikFormu: View {
     private var tehlikeAciklamasi: String {
         if !tehlikede { return "Kapalı: hedef dolana kadar işaretlemediğin her gün anımsatır." }
         return hedef == 7 ? "Her gün hedefinde boş hakkın yok, bu yüzden zincir sürerken yine her gün anımsatır."
-            : "Boş gün hakkın varken sessiz kalır, hakkın bitince uyarır."
+            : "Boş gün hakkın bitince uyarır. Zincirin yokken anımsatmaz."
     }
 
     private var temizAd: String { ad.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -685,22 +685,31 @@ struct SaatSecici: View {
 
 // MARK: - Ayarlar ve bağlantı durumu
 
+/// "Mac açılınca başlat" ayarı; sistemdeki gerçek durumu gösterir.
+final class GirisAyari: ObservableObject {
+    static let tek = GirisAyari()
+    @Published private(set) var acik = SMAppService.mainApp.status == .enabled
+
+    func ayarla(_ v: Bool) {
+        do {
+            if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch { NSLog("Zincir girişte başlatma: \(error)") }
+        acik = SMAppService.mainApp.status == .enabled
+        if v && !acik { SMAppService.openSystemSettingsLoginItems() }
+    }
+}
+
 struct AyarMenusu: View {
     let animsatici: Animsatici
-    @State private var giriste = SMAppService.mainApp.status == .enabled
+    @ObservedObject private var giris = GirisAyari.tek
 
     var body: some View {
         Menu {
-            Toggle("Mac açılınca başlat", isOn: Binding(get: { giriste }, set: { v in
-                do {
-                    if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                } catch { NSLog("Zincir girişte başlatma: \(error)") }
-                giriste = SMAppService.mainApp.status == .enabled
-            }))
+            Toggle("Mac açılınca başlat", isOn: Binding(get: { giris.acik }, set: { giris.ayarla($0) }))
             Button("Tam ekran") { NSApp.keyWindow?.toggleFullScreen(nil) }
             Divider()
             Button("Telefona deneme gönder (3 dakika sonra gelir)") { animsatici.denemeGonder() }
-            Button("Şimdi eşitle") { animsatici.esitle() }
+            Button("Şimdi eşitle") { animsatici.simdiEsitle() }
         } label: {
             Image(systemName: "gearshape.fill").font(.system(size: 17))
         }
@@ -715,36 +724,40 @@ struct AyarMenusu: View {
 }
 
 struct DurumSatiri: View {
+    @ObservedObject var depo: Depo
     @ObservedObject var animsatici: Animsatici
+    @ObservedObject private var giris = GirisAyari.tek
+
+    init(depo: Depo, animsatici: Animsatici) {
+        _depo = ObservedObject(wrappedValue: depo)
+        _animsatici = ObservedObject(wrappedValue: animsatici)
+    }
 
     var body: some View {
+        let sorun = depo.kayitHatasi ?? animsatici.sorun
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: sorun ? "exclamationmark.triangle.fill" : "iphone")
-                Text(metin).fixedSize(horizontal: false, vertical: true)
+                Image(systemName: sorun != nil ? "exclamationmark.triangle.fill" : "iphone")
+                Text(sorun ?? (animsatici.hal == .hazir ? "Telefonuna bağlı" : "Anımsatıcılar'a bağlanıyor"))
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .fontWeight(sorun != nil ? .semibold : .regular)
             if animsatici.hal == .izinYok { ayar("İzin ayarlarını aç", "com.apple.preference.security?Privacy_Reminders") }
             if animsatici.hal == .yalnizMac { ayar("iCloud ayarlarını aç", "com.apple.preferences.AppleIDPrefPane") }
+            if animsatici.hal == .listeYok { dugme("Listeyi yeniden kur") { animsatici.listeyiYenidenKur() } }
+            if !giris.acik { dugme("Mac açılınca başlamıyor, aç") { giris.ayarla(true) } }
         }
-        .font(yazi(13, sorun ? .semibold : .regular))
+        .font(yazi(13))
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func ayar(_ ad: String, _ yol: String) -> some View {
-        Button {
-            if let u = URL(string: "x-apple.systempreferences:" + yol) { NSWorkspace.shared.open(u) }
-        } label: { Text(ad).underline() }
-        .buttonStyle(.plain)
+    private func dugme(_ ad: String, _ is_: @escaping () -> Void) -> some View {
+        Button(action: is_) { Text(ad).underline() }.buttonStyle(.plain)
     }
-    private var sorun: Bool { animsatici.hal != .hazir && animsatici.hal != .bekliyor }
-    private var metin: String {
-        switch animsatici.hal {
-        case .bekliyor: return "Anımsatıcılar'a bağlanıyor"
-        case .hazir: return "Telefonuna bağlı"
-        case .izinYok: return "Anımsatıcılar izni kapalı, telefonuna bir şey gitmez."
-        case .yalnizMac: return "Liste yalnızca bu Mac'te. iCloud'da Anımsatıcılar'ı aç."
-        case .hata(let m): return "Eşitlenemedi: \(m)"
+    private func ayar(_ ad: String, _ yol: String) -> some View {
+        dugme(ad) {
+            if let u = URL(string: "x-apple.systempreferences:" + yol) { NSWorkspace.shared.open(u) }
         }
     }
 }

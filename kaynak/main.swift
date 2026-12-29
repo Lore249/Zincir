@@ -6,6 +6,7 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     private lazy var animsatici = Animsatici(depo: depo)
     private var cubuk: NSStatusItem!
     private var pencere: NSWindow?
+    private let saatlik = NSBackgroundActivityScheduler(identifier: "local.kerem.zincir.saatlik")
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = anaMenu()
@@ -21,12 +22,27 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
             self?.cubuguYenile()
             self?.animsatici.yakindaEsitle(0.8)
         }
+        depo.duzenlendi = { [weak self] id in self?.animsatici.duzenlendi(id) }
         cubuguYenile()
         animsatici.basla()
 
-        // Sayaç yok: yalnızca gün değişince, Mac uyanınca ya da Anımsatıcılar değişince çalışır.
-        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
-            self?.uyandi(1)
+        // Gün, saat dilimi ya da Anımsatıcılar değişince ve Mac uyanınca çalışır.
+        for ad in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            NotificationCenter.default.addObserver(forName: ad, object: nil, queue: .main) { [weak self] _ in
+                self?.uyandi(1)
+            }
+        }
+        // Kaçan bir bildirime karşı saatte bir bakar; zamanı macOS en az enerji harcayacak şekilde seçer.
+        saatlik.repeats = true
+        saatlik.interval = 3600
+        saatlik.tolerance = 1200
+        saatlik.qualityOfService = .utility
+        saatlik.schedule { [weak self] bitti in
+            DispatchQueue.main.async {
+                self?.depo.gunuYenile()
+                self?.animsatici.simdiEsitle()
+                bitti(.finished)
+            }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.uyandi(5)
@@ -41,7 +57,12 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
 
     private func uyandi(_ gecikme: Double) {
         depo.gunuYenile()
-        animsatici.yakindaEsitle(gecikme)
+        animsatici.uyandi(gecikme)
+    }
+
+    func applicationDidBecomeActive(_ n: Notification) {
+        depo.gunuYenile()
+        animsatici.simdiEsitle()
     }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
@@ -108,7 +129,12 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     func menuNeedsUpdate(_ m: NSMenu) {
         guard m === cubuk.menu else { return }
         depo.gunuYenile()
+        animsatici.simdiEsitle()
         m.removeAllItems()
+        if let s = animsatici.sorun {
+            m.addItem(NSMenuItem(title: s, action: nil, keyEquivalent: ""))
+            m.addItem(.separator())
+        }
         for a in depo.liste {
             let o = depo.ozet(a)
             let i = NSMenuItem(title: "\(a.ad)  (\(o.zincir) gün)", action: #selector(menudenIsaretle(_:)), keyEquivalent: "")
@@ -121,7 +147,7 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
         let ac = NSMenuItem(title: "Zincir'i aç", action: #selector(pencereAc), keyEquivalent: "")
         ac.target = self
         m.addItem(ac)
-        m.addItem(NSMenuItem(title: "Çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
+        m.addItem(NSMenuItem(title: "Tamamen çık (anımsatmalar durur)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
     }
 
     @objc private func menudenIsaretle(_ i: NSMenuItem) {
@@ -138,8 +164,10 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
             i.submenu = m
             ana.addItem(i)
         }
+        // Cmd+Q yanlışlıkla takibi durdurmasın: pencereyi kapatır, uygulama menü çubuğunda sürer.
         alt("Zincir", [("Pencereyi kapat", #selector(NSWindow.performClose(_:)), "w"),
-                       ("Zincir'den çık", #selector(NSApplication.terminate(_:)), "q")])
+                       ("Kapat, arka planda çalışsın", #selector(NSWindow.performClose(_:)), "q"),
+                       ("Tamamen çık", #selector(NSApplication.terminate(_:)), "Q")])
         let gor = NSMenu(title: "Görünüm")
         let tam = NSMenuItem(title: "Tam ekran", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         tam.keyEquivalentModifierMask = [.command, .control]

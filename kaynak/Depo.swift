@@ -7,10 +7,13 @@ final class Depo: ObservableObject {
     @Published private(set) var liste: [Aliskanlik] = []
     @Published private(set) var bugun: Gun = Takvim.gun(Date())
     private(set) var ozetler: [String: Ozet] = [:]
+    @Published private(set) var kayitHatasi: String?
     var degisti: () -> Void = {}
+    var duzenlendi: (String) -> Void = { _ in }
 
     private let dosya: URL
     private let yedek: URL
+    private let gunlukler: URL      // son 14 günün yedekleri
 
     init(klasor: URL? = nil) {
         let k = klasor ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -18,18 +21,18 @@ final class Depo: ObservableObject {
         try? FileManager.default.createDirectory(at: k, withIntermediateDirectories: true)
         dosya = k.appendingPathComponent("zincir.json")
         yedek = k.appendingPathComponent("zincir.yedek.json")
+        gunlukler = k.appendingPathComponent("yedekler", isDirectory: true)
 
         if let l = Self.oku(dosya) {
             liste = l
-            try? FileManager.default.removeItem(at: yedek)
-            try? FileManager.default.copyItem(at: dosya, to: yedek)
+            if !l.isEmpty, let d = try? Data(contentsOf: dosya) { try? d.write(to: yedek, options: .atomic) }
         } else {
             if FileManager.default.fileExists(atPath: dosya.path) {
                 // Bozuk dosyanın üstüne yazma, kenara al.
                 let ad = "zincir.bozuk-\(Int(Date().timeIntervalSince1970)).json"
                 try? FileManager.default.moveItem(at: dosya, to: k.appendingPathComponent(ad))
             }
-            liste = Self.oku(yedek) ?? []
+            liste = Self.oku(yedek) ?? gunlukYedekler().reversed().lazy.compactMap(Self.oku).first ?? []
         }
         for a in liste { ozetler[a.id] = ozetle(a, bugun: bugun) }
     }
@@ -41,8 +44,28 @@ final class Depo: ObservableObject {
     }
 
     private func kaydet() {
-        guard let d = try? JSONEncoder().encode(liste) else { return }
-        do { try d.write(to: dosya, options: .atomic) } catch { NSLog("Zincir kaydedilemedi: \(error)") }
+        gunlukYedekle()
+        do {
+            try JSONEncoder().encode(liste).write(to: dosya, options: .atomic)
+            if kayitHatasi != nil { kayitHatasi = nil }
+        } catch {
+            kayitHatasi = "Kaydedilemedi: \(error.localizedDescription)"
+        }
+    }
+
+    private func gunlukYedekler() -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: gunlukler, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// Günün ilk değişikliğinden önce, dosyanın o anki hâlini saklar.
+    private func gunlukYedekle() {
+        let c = Takvim.ymd(bugun), fm = FileManager.default
+        let hedef = gunlukler.appendingPathComponent(String(format: "%04d-%02d-%02d.json", c.year!, c.month!, c.day!))
+        guard fm.fileExists(atPath: dosya.path), !fm.fileExists(atPath: hedef.path) else { return }
+        try? fm.createDirectory(at: gunlukler, withIntermediateDirectories: true)
+        try? fm.copyItem(at: dosya, to: hedef)
+        for u in gunlukYedekler().dropLast(14) { try? fm.removeItem(at: u) }
     }
 
     func ozet(_ a: Aliskanlik) -> Ozet { ozetler[a.id] ?? ozetle(a, bugun: bugun) }
@@ -121,6 +144,7 @@ final class Depo: ObservableObject {
             a.renk = renk
             if a.sonHedef != hedef { a.hedefiDegistir(hedef, bugun: b) }
         }
+        duzenlendi(id)
     }
 
     func sil(_ id: String) {

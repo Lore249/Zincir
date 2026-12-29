@@ -233,7 +233,7 @@ func yilOzeti(_ liste: [Aliskanlik], yil: Int) -> YilOzeti {
 
 // MARK: - Anımsatıcı planı
 
-struct Plan: Equatable {
+struct Plan: Equatable, Codable {
     var etiket: String
     var gun: Gun
     var dakika: Int
@@ -286,17 +286,11 @@ func planla(_ a: Aliskanlik, bugun: Gun, ufuk: Int) -> [Plan] {
             } else if y.zincir > 0 {
                 baslik = "\(a.ad): bugün henüz işaretlemedin"
                 ek = "Zincir \(y.zincir) gün · \(7 - hedef - y.kacan) boş gün hakkın var"
-            } else if a.tehlikede == true {
-                baslik = "\(a.ad): bugün başlamazsan bu haftanın hedefi kaçar"
-                ek = "Hedefe yetişmek için son gün"
             } else {
                 baslik = "\(a.ad): zinciri bugün başlat"
                 ek = "İlk halka seni bekliyor"
             }
-            // Zincir yokken "tehlike", bu haftanın hedefine yetişmek için son gündür;
-            // yoksa kırılan ya da yeni başlayan bir alışkanlık hiç anımsatılmazdı.
-            let sonSans = y.zincir == 0 && 7 - Takvim.haftaIci(g) == hedef - hafta
-            let sessiz = a.tehlikede == true && !kritik && !sonSans
+            let sessiz = a.tehlikede == true && !kritik
             for (dk, ikinci) in [(a.dakika, false), (a.dakika2, true)] {
                 guard let dk, !sessiz else { continue }
                 let e = Etiket.yaz(a.id, g, ikinci: ikinci)

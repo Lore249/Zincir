@@ -9,8 +9,8 @@ Her alışkanlık için haftada kaç gün yapacağını seçersin. Yaptığın h
 ## Özellikler
 
 - **Esnek zincir:** Haftada 4 gün seçtiysen 3 gün boş geçebilirsin. Bir fazlası zinciri kırar. Boş gün hakkı her pazartesi yenilenir.
-- **Telefona anımsatma:** Anımsatıcılar 3 gün önceden yazılır ve iCloud ile telefona gider. Mac uykudayken de bildirim gelir.
-- **İki yönlü eşitleme:** Telefonda "tamamlandı" yaptığın anımsatıcı zincire işlenir.
+- **Telefona anımsatma:** Listede yalnızca o günün anımsatıcısı durur ve iCloud ile telefona gider. Bir kez yazıldıktan sonra Mac uyusa da bildirim gelir.
+- **İki yönlü eşitleme:** Telefonda "tamamlandı" yaptığın anımsatıcı zincire işlenir. Sildiğin anımsatıcı o gün geri gelmez.
 - **İkinci saat ve sessiz mod:** Günde iki kez ya da yalnızca zincir tehlikedeyken anımsatabilir.
 - **Yıllık özet:** Zincir kırılsa da yaptığın bütün günler gün gün görünür.
 - **Hafif:** Arka planda sayaç çalışmaz. Dış kütüphane kullanmaz.
@@ -33,6 +33,7 @@ Bildirimlerin telefona gelmesi için Mac'te ve iPhone'da aynı iCloud hesabında
 |---|---|
 | `kaynak/Cekirdek.swift` | Zincir kuralı, yıllık sayım, anımsatıcı planı |
 | `kaynak/Depo.swift` | Kaydetme ve okuma (JSON) |
+| `kaynak/Karar.swift` | Eşitlemede neyin yazılıp silineceği |
 | `kaynak/Animsatici.swift` | EventKit ile Anımsatıcılar eşitlemesi |
 | `kaynak/Arayuz.swift` | Ana ekran ve formlar |
 | `kaynak/Ozet.swift` | Yıllık özet |
@@ -43,8 +44,11 @@ Bildirimlerin telefona gelmesi için Mac'te ve iPhone'da aynı iCloud hesabında
 ## Testler
 
 ```sh
-swiftc -O -swift-version 5 -parse-as-library kaynak/Cekirdek.swift testler/CekirdekTest.swift -o /tmp/zincir-test && /tmp/zincir-test
+swiftc -O -swift-version 5 -parse-as-library kaynak/Cekirdek.swift testler/CekirdekTest.swift -o /tmp/zincir-test1 && /tmp/zincir-test1
+swiftc -O -swift-version 5 -parse-as-library kaynak/Cekirdek.swift kaynak/Karar.swift testler/EsitlemeTest.swift -o /tmp/zincir-test2 && /tmp/zincir-test2
 ```
+
+İkinci test telefonu, iCloud gecikmesini ve uyuyup uyanan bir Mac'i canlandırır.
 
 ## Esin kaynağı
 

@@ -61,9 +61,9 @@ func ok(_ b: Bool, _ s: String) { if !b { hata += 1; print("HATA", s) } }
   ok((try? JSONDecoder().decode([Aliskanlik].self, from: Data(eskiJ.utf8)))?.first?.dakika2 == nil && (try? JSONDecoder().decode([Aliskanlik].self, from: Data(eskiJ.utf8)))?.count == 1, "eski kayit okunur")
   // yalnizca tehlikede
   var te = h(4,[0]); te.tehlikede = true
-  var pt = planla(te, bugun: P+1, ufuk: 6); ok(pt.map(\.gun) == [P+4] && pt[0].kritik, "yalniz kritik gun \(pt.map{$0.gun-P})")
+  let pt = planla(te, bugun: P+1, ufuk: 6); ok(pt.map(\.gun) == [P+4] && pt[0].kritik, "yalniz kritik gun \(pt.map{$0.gun-P})")
   te.dakika2 = 720; ok(planla(te, bugun: P+1, ufuk: 6).count == 2, "tehlikede iki saat")
-  te = h(4,[]); te.tehlikede = true; pt = planla(te, bugun: P, ufuk: 14); ok(pt.map(\.gun) == [P+3,P+10] && pt[0].baslik.contains("kaçar"), "zincir yokken son sans \(pt.map{$0.gun-P})")
+  te = h(4,[]); te.tehlikede = true; ok(planla(te, bugun: P, ufuk: 14).isEmpty, "zincir yokken sessiz")
   te = h(4,[0,1,2,3]); te.tehlikede = true; ok(planla(te, bugun: P+4, ufuk: 3).isEmpty, "hedef dolu sessiz")
   te = h(4,[-7,-6,-5,-4,0,2,4], bas: -7); te.tehlikede = true; ok(planla(te, bugun: P+6, ufuk: 1).count == 1, "daginik bos gunler: pazar uyarir")
   te = h(7,[0,1]); te.tehlikede = true; ok(planla(te, bugun: P+2, ufuk: 1).count == 1, "7/7 her gun")
